@@ -8,9 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit or branch to verify
-        required: true
-        default: fix/knip-mkfifo-unlisted-binary
+        description: Commit or branch to verify (default runs PR head and develop base)
+        required: false
 
 permissions:
   contents: read
@@ -18,19 +17,25 @@ permissions:
 env:
   TURBO_TELEMETRY_DISABLED: "1"
   ALCHEMY_FAST_DISTILLED: "1"
-  # PR 4723 head (fix/knip-mkfifo-unlisted-binary)
-  DEFAULT_REF: 211e2945561b66679928342d1235e8d98b4e8edd
+  VITEST_MAX_WORKERS: "2"
 
 jobs:
   verify:
+    name: verify ${{ matrix.label }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: pr-head, ref: 211e2945561b66679928342d1235e8d98b4e8edd }
+          - { label: develop-base, ref: f6c6c5410cc5f739e0d48ce05e3bb2f76d45aca0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ inputs.ref || env.DEFAULT_REF }}
+          ref: ${{ inputs.ref || matrix.ref }}
       - name: Revision under test
         run: git log -1 --format='%H %s'
       - uses: ./.github/actions/setup
@@ -42,6 +47,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: verify-log
+          name: verify-log-${{ matrix.label }}
           path: ${{ runner.temp }}/verify.log
           if-no-files-found: ignore
