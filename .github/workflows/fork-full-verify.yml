@@ -1,0 +1,47 @@
+name: fork full verify
+
+# Fork-only helper: runs the repository's full `pnpm verify --continue` suite on
+# a chosen revision, so contributors without the hardware can cite a public run.
+on:
+  push:
+    branches: [claude/project-thread-11rjjw]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or branch to verify
+        required: true
+        default: fix/knip-mkfifo-unlisted-binary
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  ALCHEMY_FAST_DISTILLED: "1"
+  # PR 4723 head (fix/knip-mkfifo-unlisted-binary)
+  DEFAULT_REF: 211e2945561b66679928342d1235e8d98b4e8edd
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ inputs.ref || env.DEFAULT_REF }}
+      - name: Revision under test
+        run: git log -1 --format='%H %s'
+      - uses: ./.github/actions/setup
+        with:
+          job: verify
+          solana: "true"
+      - name: pnpm verify --continue
+        run: pnpm verify --continue 2>&1 | tee "$RUNNER_TEMP/verify.log"; exit "${PIPESTATUS[0]}"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: verify-log
+          path: ${{ runner.temp }}/verify.log
+          if-no-files-found: ignore
